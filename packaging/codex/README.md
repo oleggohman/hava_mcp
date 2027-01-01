@@ -13,10 +13,10 @@ The plugin bundles three things:
   export any view to PNG, PDF, editable Visio (VSDX), CSV or JSON, manage notes
   and embeddable shares, trigger source re-imports, and administer teams,
   projects and API tokens;
-- the **`hava-mcp-skill`** skill, which teaches Codex which tool to reach for,
+- the **`hava-diagrams`** skill, which teaches Codex which tool to reach for,
   which export formats work with which views, how to wait on Hava's
   asynchronous export jobs, and what to confirm before doing;
-- the **`hava-setup`** skill, which covers the token and the Python
+- the **`hava-mcp-skill`** skill, which covers the token and the Python
   environment, connecting AWS accounts (by cross-account role or access keys),
   and administering sources, teams, projects and API tokens.
 
@@ -96,7 +96,7 @@ using them.
 
 ## Troubleshooting
 
-- **No `hava_*` tools.** Run the `hava-setup` skill, or
+- **No `hava_*` tools.** Run the `hava-mcp-skill` skill, or
   `sh ~/.codex/plugins/cache/*/cloudzone-hava/*/server/launch.sh --prepare`.
   `/mcp` in the TUI lists the servers that started.
 - **First launch times out.** The environment build is detached and keeps

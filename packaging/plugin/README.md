@@ -12,10 +12,10 @@ ask for one. It exposes 48 tools covering the whole useful Hava API — diagrams
 version history, exports, notes, embeddable shares, source re-imports, and
 administration of teams, projects and API tokens. It bundles two skills:
 
-- **`hava-setup`**: configuring the server, connecting AWS accounts (by
+- **`hava-mcp-skill`**: configuring the server, connecting AWS accounts (by
   cross-account role or access keys), and administering sources, teams,
   projects and API tokens.
-- **`hava-mcp-skill`**: finding, analysing and exporting diagrams, including
+- **`hava-diagrams`**: finding, analysing and exporting diagrams, including
   which export formats work with which views and how to handle Hava's
   asynchronous export jobs.
 

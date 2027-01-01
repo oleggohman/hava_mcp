@@ -99,4 +99,4 @@ If the tools are still missing:
   faster by warming uv's cache, but Codex still builds its own copy once.
 
 Once `hava_auth_status` is OK, go back to `SKILL.md` to connect an account, or
-use the `hava-mcp-skill` skill for diagrams.
+use the `hava-diagrams` skill for diagrams.

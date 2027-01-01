@@ -115,7 +115,7 @@ once more there, from the cache.
 Codex has no install-time prompt and does not forward your shell environment to
 a plugin's bundled server, so its launcher reads the token from
 `~/.hava-mcp/api_token` (chmod 600), with `~/.hava-mcp/endpoint` and
-`~/.hava-mcp/read_only` as the other two switches. The bundled `hava-setup`
+`~/.hava-mcp/read_only` as the other two switches. The bundled `hava-mcp-skill`
 skill walks through all of it. `packaging/codex/README.md` is the package's own
 documentation.
 
@@ -146,8 +146,8 @@ something in Hava; `[!]` is destructive and requires `confirm=true`.
 
 Every tool takes `response_format`: `markdown` (default, compact and readable)
 or `json` (full structured records). Full parameter reference:
-`skills/hava-mcp-skill/references/tools.md` (diagrams, resources, exports) and
-`skills/hava-setup/references/tools.md` (sources, teams, projects, tokens).
+`skills/hava-diagrams/references/tools.md` (diagrams, resources, exports) and
+`skills/hava-mcp-skill/references/tools.md` (sources, teams, projects, tokens).
 
 ### Read-only mode
 
@@ -277,9 +277,9 @@ Filenames carry the version from `pyproject.toml`, so releases do not overwrite
 each other:
 
 ```
-cloudzone-hava-0.5.1.zip               # Claude organization -> Plugins & skills
-hava-mcp-0.5.1.mcpb                    # Claude Desktop, double-click to install
-cloudzone-hava-mcp-codex-v0.5.1.zip    # Codex: unzip, then ./install.sh
+cloudzone-hava-0.5.2.zip               # Claude organization -> Plugins & skills
+hava-mcp-0.5.2.mcpb                    # Claude Desktop, double-click to install
+cloudzone-hava-mcp-codex-v0.5.2.zip    # Codex: unzip, then ./install.sh
 ```
 
 To cut a new version, bump `version` in `pyproject.toml` *and* `__version__` in
@@ -339,7 +339,7 @@ src/hava_mcp/
   views.py       friendly view names <-> Hava view types
   tools/         the rest of the API surface, one module per area
 skills/
-  hava-setup/    install, token, connecting AWS accounts (role or keys), admin
-  hava-mcp-skill/ finding, analysing and exporting diagrams
+  hava-mcp-skill/ install, token, connecting AWS accounts (role or keys), admin
+  hava-diagrams/  finding, analysing and exporting diagrams
   */references/tools.md   generated from a live tools/list
 ```

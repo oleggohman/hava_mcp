@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate each skill's references/tools.md from the live server.
 
-hava-setup documents the server and account administration, hava-mcp-skill the
+hava-mcp-skill documents the server and account administration, hava-diagrams the
 diagram work; together they cover every tool exactly once.
 
 Every tool must appear in a group; an ungrouped tool fails the build rather
@@ -83,8 +83,8 @@ async def main() -> int:
         return "" if ann.readOnlyHint else " `[W]`"
 
     for skill, other, groups in (
-        ("hava-mcp-skill", "hava-setup", [g for g in GROUPS if g[0] not in SETUP_GROUPS]),
-        ("hava-setup", "hava-mcp-skill", [g for g in GROUPS if g[0] in SETUP_GROUPS]),
+        ("hava-diagrams", "hava-mcp-skill", [g for g in GROUPS if g[0] not in SETUP_GROUPS]),
+        ("hava-mcp-skill", "hava-diagrams", [g for g in GROUPS if g[0] in SETUP_GROUPS]),
     ):
         out = SKILLS / skill / "references/tools.md"
         out.parent.mkdir(parents=True, exist_ok=True)
