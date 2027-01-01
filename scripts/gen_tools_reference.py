@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Regenerate skills/hava-diagrams/references/tools.md from the live server.
+"""Regenerate each skill's references/tools.md from the live server.
+
+hava-setup documents the server and account administration, hava-mcp-skill the
+diagram work; together they cover every tool exactly once.
 
 Every tool must appear in a group; an ungrouped tool fails the build rather
 than silently going undocumented.
@@ -36,7 +39,9 @@ GROUPS: list[tuple[str, list[str]]] = [
     ("Authentication", ["hava_auth_status"]),
 ]
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / "skills/hava-diagrams/references/tools.md"
+SKILLS = pathlib.Path(__file__).resolve().parent.parent / "skills"
+SETUP_GROUPS = {"Cloud sources", "Teams and members", "Projects and members",
+                "API tokens", "Authentication"}
 
 
 def param_type(schema: object) -> str:
@@ -77,10 +82,26 @@ async def main() -> int:
             return " `[!]`"
         return "" if ann.readOnlyHint else " `[W]`"
 
+    for skill, other, groups in (
+        ("hava-mcp-skill", "hava-setup", [g for g in GROUPS if g[0] not in SETUP_GROUPS]),
+        ("hava-setup", "hava-mcp-skill", [g for g in GROUPS if g[0] in SETUP_GROUPS]),
+    ):
+        out = SKILLS / skill / "references/tools.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        count = sum(len(names) for _, names in groups)
+        out.write_text(render(groups, by_name, mark, (
+            f"Generated from the bundled server (hava-mcp {__version__}, {len(tools)} tools). "
+            f"This file covers {count} of them; the rest are in the `{other}` skill. "
+        )))
+        print(f"    {out.relative_to(SKILLS.parent)} - {count} tools")
+    return 0
+
+
+def render(groups, by_name, mark, intro: str) -> str:
     lines = [
         "# Hava MCP tools reference",
         "",
-        f"Generated from the bundled server (hava-mcp {__version__}, {len(tools)} tools). "
+        intro +
         "Descriptions are the server's own; parameters are top-level inputs "
         "(`*` = required). `[W]` changes something in Hava, `[!]` is destructive "
         "and needs `confirm=true`.",
@@ -88,13 +109,13 @@ async def main() -> int:
         "## Contents",
         "",
     ]
-    for group, names in GROUPS:
+    for group, names in groups:
         present = [f"`{n}`{mark(by_name[n])}" for n in names if n in by_name]
         if present:
             lines.append(f"- **{group}**: " + ", ".join(present))
     lines.append("")
 
-    for group, names in GROUPS:
+    for group, names in groups:
         present = [n for n in names if n in by_name]
         if not present:
             continue
@@ -120,9 +141,7 @@ async def main() -> int:
                     )
                 lines.append("")
 
-    OUT.write_text("\n".join(lines) + "\n")
-    print(f"    {OUT.relative_to(OUT.parent.parent.parent.parent)} - {len(tools)} tools")
-    return 0
+    return "\n".join(lines).rstrip("\n") + "\n"
 
 
 raise SystemExit(asyncio.run(main()))

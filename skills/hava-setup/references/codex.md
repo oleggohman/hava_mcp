@@ -1,9 +1,4 @@
----
-name: hava-setup
-description: Set up or repair the Hava MCP server in Codex — install uv, prepare its Python environment, configure the Hava API token, switch read-only mode or a self-hosted endpoint on. Use when the hava_* tools are missing, when hava_auth_status reports no token configured, when a Hava tool fails with 401/403, or right after installing the cloudzone-hava plugin.
----
-
-# Setting up Hava in Codex
+# Hava in Codex: install, token, repair
 
 The plugin ships a local Python MCP server. Codex never prompts for
 credentials, so three things have to be true before the `hava_*` tools work:
@@ -103,5 +98,5 @@ If the tools are still missing:
   second session a minute later starts fast. `--prepare` makes that build
   faster by warming uv's cache, but Codex still builds its own copy once.
 
-Once `hava_auth_status` is OK, hand over to the `hava-diagrams` skill for the
-actual work.
+Once `hava_auth_status` is OK, go back to `SKILL.md` to connect an account, or
+use the `hava-mcp-skill` skill for diagrams.

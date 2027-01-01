@@ -146,7 +146,8 @@ something in Hava; `[!]` is destructive and requires `confirm=true`.
 
 Every tool takes `response_format`: `markdown` (default, compact and readable)
 or `json` (full structured records). Full parameter reference:
-`skills/hava-diagrams/references/tools.md`.
+`skills/hava-mcp-skill/references/tools.md` (diagrams, resources, exports) and
+`skills/hava-setup/references/tools.md` (sources, teams, projects, tokens).
 
 ### Read-only mode
 
@@ -305,7 +306,7 @@ module, negotiating stdio, listing tools, and calling the offline auth diagnosti
 Packaging inputs live in `packaging/` (icon, the manifests, the launchers, and
 `plugin/mcp.json`, which is written to the Claude bundle as `.mcp.json`).
 `packaging/codex/` holds the Codex package: a portable `plugin.json` and
-`mcp.json`, the `hava-setup` onboarding skill, `install.sh`, and `launch.sh` —
+`mcp.json`, `install.sh`, and `launch.sh` —
 a shell launcher, because Codex ships neither Node nor Python. The Codex build
 validates the assembled package with `scripts/check_codex_package.py` and
 smoke-tests the packed zip the way Codex starts it, `sh <root>/server/launch.sh`.
@@ -325,7 +326,7 @@ Layout:
 packaging/       inputs for scripts/build.sh (manifests, icon, launcher)
 scripts/
   build.sh       builds both versioned artifacts
-  gen_tools_reference.py  regenerates the skill's tools.md
+  gen_tools_reference.py  regenerates the skills' tools.md
   probe_tools.py          live tool list for the .mcpb manifest
 src/hava_mcp/
   app.py         the MCP server instance + shared tool scaffolding
@@ -337,7 +338,8 @@ src/hava_mcp/
   server.py      core diagram/export tools, wires in the tools package
   views.py       friendly view names <-> Hava view types
   tools/         the rest of the API surface, one module per area
-skills/hava-diagrams/
-  SKILL.md       how an agent should use these tools
-  references/tools.md   generated from a live tools/list
+skills/
+  hava-setup/    install, token, connecting AWS accounts (role or keys), admin
+  hava-mcp-skill/ finding, analysing and exporting diagrams
+  */references/tools.md   generated from a live tools/list
 ```

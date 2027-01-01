@@ -1,16 +1,22 @@
 ---
-name: hava-diagrams
-version: 4
-description: Find, inspect, export and manage Hava.io cloud architecture diagrams for AWS, Azure, GCP and Kubernetes accounts. Use whenever someone asks for a cloud architecture diagram, a network/VPC topology picture, a security-group view, an inventory of cloud resources, an "architecture doc" or a Visio/PNG/PDF export of infrastructure — and also when they ask what changed in an environment over time, want to share or embed a diagram, want to refresh diagrams after a deploy, or need to manage Hava teams, projects, members or API tokens. Do NOT use for drawing diagrams by hand (use a diagramming tool) or for live cloud API queries (use the cloud provider's own CLI).
+name: hava-mcp-skill
+metadata:
+  version: "6"
+description: Find, analyse, compare and export Hava.io cloud architecture diagrams for AWS, Azure, GCP and Kubernetes accounts. Use whenever someone asks for a cloud architecture diagram, a network/VPC topology picture, a security-group view, an inventory of cloud resources, an "architecture doc" or a Visio/PNG/PDF export of infrastructure — and also when they ask what an environment contains, what changed in it over time, want to annotate, share or embed a diagram, or want to refresh diagrams after a deploy. Do NOT use for installing or configuring the Hava MCP, connecting cloud accounts, or managing Hava teams, projects or API tokens (use hava-setup), for drawing diagrams by hand, or for live cloud API queries.
 ---
 
-# Hava cloud diagrams
+# HAVA MCP Skill: cloud architecture diagrams
 
 Hava continuously imports connected cloud accounts and generates architecture
 diagrams from the real configuration. Nothing here changes cloud
 infrastructure, but several tools do change things inside Hava.
 
-Full parameter lists for all 48 tools: `references/tools.md`.
+Parameters of the diagram tools: `references/tools.md`.
+
+Missing `hava_*` tools, token errors, connecting a cloud account, and managing
+teams, projects or API tokens belong to the `hava-setup` skill. If only the
+export, create, note, share or sync tools are missing, the server is in
+read-only mode.
 
 ## The one thing to understand first
 
@@ -42,19 +48,36 @@ diagram → pick a view → export. Every listing already returns each view's
 | "what changed last week?" | `hava_list_diagram_versions`, then pass `revision_id` |
 | "export it as PNG/PDF/Visio" | `hava_export_diagram` |
 | "give me a shareable link" | `hava_create_diagram_share` — **publishes publicly** |
-| "refresh after our deploy" | `hava_sync_source` |
-| "which cloud accounts are connected?" | `hava_list_sources`, `hava_get_source` |
+| "refresh after our deploy" | `hava_sync_source` with the `source_id` from `hava_get_diagram`; returns a `job_id` |
 | "make a diagram of just these VPCs" | `hava_create_diagram` with a query |
-| "who has access?" | `hava_list_teams`, `hava_list_projects` |
-| "audit our API tokens" | `hava_list_api_tokens` |
-| "connect our AWS account" | `hava_create_source` (cross-account role, preferred) |
-| "connect an AWS account with access keys" | `hava_create_aws_key_source` (keys read from the local credentials file) |
-| "rotate a source's credentials" | `hava_update_source_credentials` |
-| "create an API token" | `hava_create_api_token` |
-| auth trouble | `hava_auth_status` |
+| "add a note to this diagram" | `hava_create_diagram_note` |
+| "what reports are there?" | `hava_list_reports`, `hava_get_report`, `hava_export_report` (needs a higher Hava plan, otherwise 403) |
 
 Every tool takes `response_format`: `markdown` (default, compact) or `json`
 when you need to pick fields out programmatically.
+
+## Analysing a diagram
+
+Answer from resource data, not from the diagram's name or picture.
+
+1. Find the diagram, then check how old its data is: `hava_get_source`
+   with the `source_id` from `hava_get_diagram` shows the last sync. State that date with any finding.
+2. `hava_get_diagram` gives the views and a summary. Add `include_resources`
+   when the question is about specific resources.
+3. Pick the evidence for the question:
+
+| question | evidence |
+|---|---|
+| what is in it, how big is it | `hava_get_diagram` for the count, `hava_list_resources` with the diagram's `source:` or `vpc:` for a breakdown by type |
+| network layout | `infrastructure` view, exported as `json` or `csv` |
+| exposure, open ports | `security` view (AWS and Azure only), exported as `json` or `csv` |
+| what changed | `hava_list_diagram_versions`, then `hava_get_diagram` with `include_resources` for each `revision_id`, and compare; raise `resource_limit` if the result says it was truncated |
+
+4. To read a view's data, call `hava_export_diagram` with `save_to`, say where the
+   file is, and read it. If you cannot read local files, give the user the file
+   and answer from `hava_get_diagram` with `include_resources`.
+5. Report what the data shows, and say what Hava does not show. A resource
+   missing from Hava may be unsupported or not yet imported, not absent.
 
 ## Export format and view compatibility
 
@@ -109,20 +132,11 @@ tag filters such as `CostCenter:DEV`, combined with `AND`/`OR` and parentheses.
 
 ## Confirm before these
 
-Tools that change Hava require an explicit `confirm=true` and should never be
-called speculatively. Say what will be affected, in the user's own terms, and
+These need `confirm=true` and should never be called speculatively. Say what will be affected, in the user's own terms, and
 wait for a clear yes:
 
-- `hava_delete_source` — **the most destructive call here.** Removes the cloud
-  source *and every diagram and version history derived from it*. The cloud
-  account itself is untouched.
 - `hava_delete_diagram` — permanent, takes the version history with it.
-- `hava_delete_team` — per Hava's docs this also removes the team's members
-  **from the account**, so it can revoke people's access entirely.
-- `hava_delete_api_token` — instant and irreversible; may be the token this
-  server itself is using, which would break every later call.
-- `hava_delete_project`, `hava_remove_team_member`,
-  `hava_remove_project_member`, `hava_delete_diagram_note`.
+- `hava_delete_diagram_note` — permanent.
 
 Also treat these as side effects worth flagging first, even though they are not
 destructive:
@@ -130,29 +144,7 @@ destructive:
 - `hava_create_diagram_share` **publishes the diagram publicly.** Anyone with
   the URL can view the architecture without signing in — for production that
   means exposing network layout, security groups and resource names.
-- `hava_invite_team_member` **emails a real person** and grants them access to
-  your architecture documentation.
 - `hava_sync_source` calls out to the cloud provider, can take many minutes,
   and adds a new version to every diagram in that source.
-- `hava_create_team` / `hava_update_team` with `roles` grants account-wide
-  permissions; `roles` **replaces** the list rather than adding to it.
-- Writing files: only pass `save_to` when a file was asked for, and say where
-  it landed.
-
-## Tools that handle secrets
-
-`hava_create_source` connects AWS accounts by cross-account role (no secret) and
-is preferred. `hava_create_aws_key_source` connects one with access keys from an
-existing profile in the user's AWS credentials file: ask which profile to use,
-suggest a dedicated read-only IAM user, and never ask for, open or print the
-keys. Azure and GCP sources must be added in the Hava UI.
-`hava_update_source_credentials` and `hava_create_api_token` put cloud
-credentials or a new API token into the conversation transcript. Warn the user
-first and never repeat a secret back.
-
-API access needs a Hava Teams/Business plan or a self-hosted install.
-Read-only mode is an option in the same configuration flow and hides every
-mutating tool.
-
-`hava_delete_api_token` revokes a Hava credential; it does not configure
-the token used by this plugin.
+- Writing files: pass `save_to` when a file was asked for or you need to read an
+  export, and say where it landed.
