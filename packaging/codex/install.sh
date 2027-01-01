@@ -96,7 +96,7 @@ Next:
   2. Restart Codex, and the ChatGPT desktop app if you use Codex there.
   3. In Codex CLI run /plugins, pick "Personal plugins", install $NAME.
   4. In a new session, call hava_auth_status to confirm, and /skills to see
-     hava-mcp-skill and hava-setup listed.
+     hava-diagrams and hava-mcp-skill listed.
 
 Checks:  codex plugin marketplace list    # should resolve to $HOME
          sh "$DEST/server/launch.sh" --prepare

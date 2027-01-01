@@ -1,5 +1,11 @@
 # cloudzone-hava build notes
 
+## 0.5.2 - skill names corrected
+
+0.5.1 gave the name `hava-mcp-skill` to the wrong skill. `hava-mcp-skill` is now
+the setup, accounts and administration skill (`hava-setup` in 0.5.1), and the
+diagram skill is `hava-diagrams` again. Both are version 7. Content is unchanged.
+
 ## 0.5.1 - two skills, split by purpose
 
 `hava-setup` moved from `packaging/codex/` to `skills/` and ships in the Claude

@@ -1,150 +1,170 @@
 ---
 name: hava-mcp-skill
 metadata:
-  version: "6"
-description: Find, analyse, compare and export Hava.io cloud architecture diagrams for AWS, Azure, GCP and Kubernetes accounts. Use whenever someone asks for a cloud architecture diagram, a network/VPC topology picture, a security-group view, an inventory of cloud resources, an "architecture doc" or a Visio/PNG/PDF export of infrastructure — and also when they ask what an environment contains, what changed in it over time, want to annotate, share or embed a diagram, or want to refresh diagrams after a deploy. Do NOT use for installing or configuring the Hava MCP, connecting cloud accounts, or managing Hava teams, projects or API tokens (use hava-setup), for drawing diagrams by hand, or for live cloud API queries.
+  version: "7"
+description: Set up, repair and administer the Hava MCP server in Claude Desktop, Claude Code or Codex, and connect cloud accounts to Hava. Use when someone wants to connect or onboard an AWS account to Hava (access keys from an AWS credentials file profile, or a cross-account role), rotate a source's credentials, install or configure the Hava extension or plugin, set or replace the Hava API token, use a self-hosted Hava endpoint, turn on read-only mode, or manage Hava sources, teams, projects, members or API tokens. Also use when the hava_* tools are missing, hava_auth_status reports no token, a Hava tool fails with 401 or 403, or someone asks what the Hava MCP can do. Do NOT use for finding, analysing or exporting diagrams (use hava-diagrams).
 ---
 
-# HAVA MCP Skill: cloud architecture diagrams
+# HAVA MCP Skill: setup, accounts and administration
 
-Hava continuously imports connected cloud accounts and generates architecture
-diagrams from the real configuration. Nothing here changes cloud
-infrastructure, but several tools do change things inside Hava.
+This skill covers the MCP server itself: getting it running, connecting cloud
+accounts to Hava, and administering the Hava account. Once diagrams exist, the
+`hava-diagrams` skill covers finding, analysing and exporting them.
 
-Parameters of the diagram tools: `references/tools.md`.
+Parameters of the tools used here: `references/tools.md`.
 
-Missing `hava_*` tools, token errors, connecting a cloud account, and managing
-teams, projects or API tokens belong to the `hava-setup` skill. If only the
-export, create, note, share or sync tools are missing, the server is in
-read-only mode.
+**Never ask the user to paste a token or cloud key into the conversation.** It
+would be stored in the transcript. Tell them where to enter it themselves. If
+they paste one anyway, don't use it: tell them to revoke it and create a new
+one, then continue with the safe route. The one exception is under "Rotating a
+source's credentials".
 
-## The one thing to understand first
+## Start here
 
-Hava's UI says *diagram*; the API says **environment**, and each environment
-holds several **views**:
+| situation | go to |
+|---|---|
+| no `hava_*` tools, or no token configured | "Install and configure" |
+| tools work, an AWS account must be added | "Connect an AWS account" |
+| list, re-import, rename, rotate or remove a connected account | "Manage connected accounts" |
+| teams, projects, members, API tokens | "Administer Hava" |
 
-| view | what it shows | availability |
+If the `hava_*` tools are available, call `hava_auth_status` with `verify=true`
+first: it reports the endpoint, where the token came from, and a live check.
+
+## Install and configure
+
+The server needs macOS, `uv` (`brew install uv`), and a Hava API token. The user
+gets the token from <https://app.hava.io/settings/profile>: avatar → **Personal
+Settings** → **API Tokens** → **Display Token**. API access needs a Hava
+Teams/Business plan or a self-hosted install; other plans return 401 whatever
+the token says.
+
+First find out which package the user has. Use one only: two copies conflict, and
+settings don't carry over between them.
+
+**`.mcpb` extension** (Claude Desktop chat)
+
+1. Double-click the `hava-mcp-<version>.mcpb` file, or use Settings →
+   Extensions → Advanced settings → Install Extension.
+2. The user enters the token in the **Hava API token** field. To change it
+   later: Settings → Extensions → Hava Cloud Diagrams → Configure.
+3. Start a new chat and run `hava_auth_status`.
+
+An extension carries tools only, so skills are uploaded to Claude separately.
+
+**Plugin** (Claude Code, and Cowork in Claude Desktop)
+
+1. `claude plugin list` in a terminal shows the installed plugin as
+   `cloudzone-hava@<marketplace>`.
+2. The user starts `claude` in a terminal, runs
+   `/plugin configure cloudzone-hava@<marketplace>` inside it, and enters the
+   token. This is also the way for Cowork.
+3. Start a new session and run `hava_auth_status`.
+
+**Codex**: follow `references/codex.md`. Codex never prompts for the token, so
+the steps are different.
+
+**Read-only mode** is a switch in the same settings (in Codex, a file). It leaves
+19 read-only tools. Everything else is hidden, including exports, syncs and the
+tools that connect accounts.
+
+**Self-hosted Hava**: set `HAVA_ENDPOINT` to its base URL in the server's
+environment (in Codex, a file). The default is `https://api.hava.io`.
+
+If tools are still missing:
+
+1. Check that the extension or plugin is enabled, and that only one is installed.
+2. Check that `uv` is installed: `command -v uv`.
+3. Start a new chat once more: the first launch downloads Python packages and
+   can be slow.
+4. In Claude Desktop, read `~/Library/Logs/Claude/main.log` and look for lines
+   with `[UtilityProcess stderr]`. The extension's own log is often empty.
+
+## Connect an AWS account
+
+Two methods. Recommend the role; use keys when the user asks for them or cannot
+create a role.
+
+| method | tool | what you need from the user |
 |---|---|---|
-| `infrastructure` | the clean topology diagram | always |
-| `extended` | topology plus extra detail | always |
-| `security` | security groups and open ports | AWS and Azure only |
-| `container` | containerised workloads | only where containers were found |
-| `list` | every resource, visualised or not | always |
+| cross-account role (preferred) | `hava_create_source` | display name, role ARN, external ID. Hava's "Add Environment" prompt guides the user through creating the role and shows the external ID |
+| access keys | `hava_create_aws_key_source` | display name, **profile name** in their AWS credentials file |
 
-**Exports act on a view, not on a diagram.** The normal flow is: find the
-diagram → pick a view → export. Every listing already returns each view's
-`view_id`, so you rarely need an extra lookup.
+With access keys:
 
-## Choosing a tool
+1. Ask which profile to use. Never guess or fall back to the default profile: it
+   may hold admin keys. Suggest a dedicated read-only IAM user. If they don't
+   know the name, `aws configure list-profiles` in their terminal lists names
+   without showing keys.
+2. If the keys are not in a file yet, have the user add the profile themselves,
+   in their own editor or with `aws configure --profile <name>` in their own
+   terminal. Never open or print the credentials file.
+3. Tell the user that the profile's access key and secret will be sent to Hava
+   and stored there, and get a clear yes.
+4. Call `hava_create_aws_key_source` with `name` and `profile`. Pass
+   `credentials_file` only when it is not `~/.aws/credentials`, and `project_id`
+   only when they want a specific project.
+5. Creating the source starts the import, so don't sync it as well. Check it
+   with `hava_get_source`, which shows its state and last sync time; a large
+   account can take many minutes, so don't poll in a loop. Once it has synced,
+   hand over to `hava-diagrams`.
+
+The server reads the file on the machine it runs on, so this works the same in
+Claude Desktop, Claude Code and Codex.
+
+| problem | what to do |
+|---|---|
+| temporary (session token), SSO, assume-role or credential-process profile is rejected | only long-lived IAM user keys work: offer the role method or a dedicated IAM user |
+| creation times out | check `hava_list_sources` before retrying, or the account may be connected twice |
+| `hava_create_aws_key_source` is missing | the server is older than 0.5.0 or in read-only mode |
+
+Hava may later show the access key ID, never the secret, in source listings.
+Azure and GCP accounts must be added in the Hava UI.
+
+## Manage connected accounts
 
 | the ask | tool |
 |---|---|
-| "what diagrams do we have?" | `hava_list_diagrams` |
-| "find the prod diagram" | `hava_find_diagrams` with `name_contains` |
-| "which diagram has vpc-123?" | `hava_find_diagrams` with `resource_query` (see caveats) |
-| "what's in this diagram?" | `hava_get_diagram`, `include_resources` if needed |
-| "what's running in eu-west-1?" | `hava_list_resources` |
-| "dump our whole inventory" | `hava_export_resources` with `save_to` |
-| "what changed last week?" | `hava_list_diagram_versions`, then pass `revision_id` |
-| "export it as PNG/PDF/Visio" | `hava_export_diagram` |
-| "give me a shareable link" | `hava_create_diagram_share` — **publishes publicly** |
-| "refresh after our deploy" | `hava_sync_source` with the `source_id` from `hava_get_diagram`; returns a `job_id` |
-| "make a diagram of just these VPCs" | `hava_create_diagram` with a query |
-| "add a note to this diagram" | `hava_create_diagram_note` |
-| "what reports are there?" | `hava_list_reports`, `hava_get_report`, `hava_export_report` (needs a higher Hava plan, otherwise 403) |
+| "which cloud accounts are connected?" | `hava_list_sources`, `hava_get_source` |
+| "re-import this account" | `hava_sync_source` — slow, adds a version to every diagram in the source |
+| "rename it" | `hava_rename_source` |
+| "rotate its credentials" | see "Rotating a source's credentials" |
+| "disconnect it" | `hava_delete_source` — see "Confirm before these" |
 
-Every tool takes `response_format`: `markdown` (default, compact) or `json`
-when you need to pick fields out programmatically.
+### Rotating a source's credentials
 
-## Analysing a diagram
+- **Cross-account role**: `hava_update_source_credentials` is fine. The role ARN
+  and external ID are not secrets.
+- **AWS keys, Azure, GCP**: that tool takes the secrets as arguments, so they
+  stay in the transcript. Send the user to the source's settings in the Hava
+  web app instead. Use the tool only if they insist after you have told them
+  this.
 
-Answer from resource data, not from the diagram's name or picture.
+## Administer Hava
 
-1. Find the diagram, then check how old its data is: `hava_get_source`
-   with the `source_id` from `hava_get_diagram` shows the last sync. State that date with any finding.
-2. `hava_get_diagram` gives the views and a summary. Add `include_resources`
-   when the question is about specific resources.
-3. Pick the evidence for the question:
-
-| question | evidence |
+| the ask | tool |
 |---|---|
-| what is in it, how big is it | `hava_get_diagram` for the count, `hava_list_resources` with the diagram's `source:` or `vpc:` for a breakdown by type |
-| network layout | `infrastructure` view, exported as `json` or `csv` |
-| exposure, open ports | `security` view (AWS and Azure only), exported as `json` or `csv` |
-| what changed | `hava_list_diagram_versions`, then `hava_get_diagram` with `include_resources` for each `revision_id`, and compare; raise `resource_limit` if the result says it was truncated |
+| "who has access?" | `hava_list_teams`, `hava_get_team`, `hava_list_projects`, `hava_get_project` |
+| create or change a team | `hava_create_team`, `hava_update_team` — `roles` grants account-wide permissions and **replaces** the list |
+| add people | `hava_add_team_member`, `hava_add_project_member`; `hava_invite_team_member` **emails a real person** |
+| create or change a project | `hava_create_project`, `hava_update_project` |
+| "audit our API tokens" | `hava_list_api_tokens` |
+| "create an API token" | `hava_create_api_token` — **the token is shown in the conversation** |
 
-4. To read a view's data, call `hava_export_diagram` with `save_to`, say where the
-   file is, and read it. If you cannot read local files, give the user the file
-   and answer from `hava_get_diagram` with `include_resources`.
-5. Report what the data shows, and say what Hava does not show. A resource
-   missing from Hava may be unsupported or not yet imported, not absent.
-
-## Export format and view compatibility
-
-Validated before calling Hava, so a bad pair fails instantly with a message
-naming what *would* work:
-
-| format | views it accepts |
-|---|---|
-| `png`, `pdf` | infrastructure, extended, security, container — **not** list |
-| `vsdx` (editable Visio) | infrastructure **only** |
-| `csv`, `json` | every view |
-
-Use `vsdx` when someone wants to edit the diagram, `pdf` for a document, `png`
-to paste into a page, and `csv`/`json` when they want resource data rather than
-a picture.
-
-## Exports are asynchronous — budget for it
-
-`hava_export_diagram` queues a job and polls it. `wait_seconds` defaults to
-100, deliberately under the 120s tool timeout most clients enforce. Large
-diagrams genuinely exceed that: a 461-resource VPC took over two minutes as
-`vsdx`. When the budget runs out you get a `job_id` back — **that is not a
-failure**. Call `hava_get_job` with it, optionally with its own `save_to` and a
-larger `wait_seconds`.
-
-Download URLs are short-lived signed CDN links. If the user wants to keep the
-file, pass `save_to` rather than handing them a URL that will expire.
-
-## Search query syntax (tested, not as documented)
-
-Fields that **work** on `hava_list_resources` and `hava_find_diagrams`:
-`source:<source_id>`, `region:<region>`, `vpc:<vpc-id>`, `cluster:"<arn>"`, and
-tag filters such as `CostCenter:DEV`, combined with `AND`/`OR` and parentheses.
-
-- **`type:` does not work**, despite appearing in Hava's docs — it returns zero
-  results. Filter by type with `hava_list_resources`'s `type_contains`
-  parameter instead.
-- **`name:` does not work** either.
-- Bare words (no `field:`) are rejected with a 422.
-
-## Context discipline
-
-- A broad resource query matches enormous sets — `region:eu-west-1` returned
-  **13,979** resources on a real account. `hava_list_resources` leads with a
-  per-type breakdown and caps the listing at `limit`; keep it small and read
-  the breakdown rather than paging through everything.
-- `hava_get_diagram` omits resources by default. Only pass `include_resources`
-  when the resources are the point, and keep `resource_limit` modest.
-- `hava_export_resources` is a bulk dump for a **file**. Always pass `save_to`.
-- Prefer `hava_find_diagrams` over listing every page when the user named
-  something.
+Get a clear yes before inviting anyone, granting roles, or creating an API
+token. Never repeat a secret back. Creating or deleting an API token here does
+not change the token this server uses: that is set under "Install and configure".
 
 ## Confirm before these
 
-These need `confirm=true` and should never be called speculatively. Say what will be affected, in the user's own terms, and
-wait for a clear yes:
+These need `confirm=true`. Say what will be affected, in the user's own terms,
+and wait for a clear yes:
 
-- `hava_delete_diagram` — permanent, takes the version history with it.
-- `hava_delete_diagram_note` — permanent.
-
-Also treat these as side effects worth flagging first, even though they are not
-destructive:
-
-- `hava_create_diagram_share` **publishes the diagram publicly.** Anyone with
-  the URL can view the architecture without signing in — for production that
-  means exposing network layout, security groups and resource names.
-- `hava_sync_source` calls out to the cloud provider, can take many minutes,
-  and adds a new version to every diagram in that source.
-- Writing files: pass `save_to` when a file was asked for or you need to read an
-  export, and say where it landed.
+- `hava_delete_source` — **the most destructive call here.** Removes the cloud
+  source *and every diagram and version history derived from it*. The cloud
+  account itself is untouched.
+- `hava_delete_team` — per Hava's docs this also removes the team's members
+  **from the account**, so it can revoke people's access entirely.
+- `hava_delete_api_token` — instant and irreversible. It may be the token this
+  server uses, which would break every later call.
+- `hava_delete_project`, `hava_remove_team_member`, `hava_remove_project_member`.
