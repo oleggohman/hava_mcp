@@ -1,16 +1,20 @@
 """Managing connected cloud sources.
 
 ``hava_create_source`` only creates AWS cross-account-role sources, which carry
-no secret. ``hava_update_source_credentials`` can still take long-lived cloud
-secrets (AWS keys, Azure client secrets, GCP service-account JSON) as tool
-arguments, so those pass through the conversation. Secrets are never echoed
-back in a tool result.
+no secret. ``hava_create_aws_key_source`` onboards an AWS account with access
+keys, but reads them from a local AWS credentials file, so they never pass
+through the conversation. ``hava_update_source_credentials`` can still take
+long-lived cloud secrets (AWS keys, Azure client secrets, GCP service-account
+JSON) as tool arguments, so those pass through the conversation. Secrets are
+never echoed back in a tool result.
 """
 
 from __future__ import annotations
 
 import base64
+import configparser
 import json
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
@@ -66,6 +70,84 @@ def _credential_body(source_type: str, fields: dict[str, Any], *, require_all: b
         else:
             body[key] = value
     return body
+
+
+_MAX_CREDENTIALS_BYTES = 64 * 1024
+# A section name that cannot occur, so RawConfigParser never treats a real
+# profile (including "default") as shared defaults inherited by the others.
+_NO_DEFAULT_SECTION = "\0no-default-section"
+_NO_STATIC_KEYS = (
+    "needs static access keys (aws_access_key_id and aws_secret_access_key). "
+    "SSO, assume-role and credential_process profiles have none; use "
+    "hava_create_source with a cross-account role instead."
+)
+
+
+def _read_aws_keys(credentials_file: str, profile: str) -> dict[str, str]:
+    """Read one profile's static key pair from an AWS shared credentials file.
+
+    Error messages may name the path and profile but never quote file content.
+    Read and parse errors are raised after their ``except`` block has ended, so
+    the new error carries no ``__context__``: configparser's and the codec's
+    exceptions hold the offending line or bytes, which may be a secret.
+    """
+    failure: str | None = None
+    text = ""
+    try:
+        path = Path(credentials_file).expanduser()
+        if not path.exists():
+            raise HavaError(f"AWS credentials file not found: {path}")
+        if not path.is_file():
+            raise HavaError(f"AWS credentials path is not a file: {path}")
+        if path.stat().st_size > _MAX_CREDENTIALS_BYTES:
+            raise HavaError(f"AWS credentials file is too large to be a credentials file: {path}")
+        text = path.read_text(encoding="utf-8-sig")
+    except HavaError:
+        raise
+    except UnicodeDecodeError:
+        failure = f"AWS credentials file is not valid UTF-8 text: {credentials_file}"
+    except (OSError, RuntimeError):
+        failure = f"AWS credentials file could not be read: {credentials_file}"
+    if failure:
+        raise HavaError(failure)
+
+    parser = configparser.RawConfigParser(default_section=_NO_DEFAULT_SECTION, strict=True)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        failure = f"AWS credentials file {path} could not be parsed (malformed or duplicate entries)."
+    if failure:
+        raise HavaError(failure)
+
+    if not parser.has_section(profile):
+        raise HavaError(f"AWS credentials file {path} has no profile named {profile!r}.")
+    section = parser[profile]
+    access_key = (section.get("aws_access_key_id") or "").strip()
+    secret_key = (section.get("aws_secret_access_key") or "").strip()
+    if not access_key or not secret_key:
+        raise HavaError(f"Profile {profile!r} in {path} {_NO_STATIC_KEYS}")
+    if (section.get("aws_session_token") or "").strip():
+        raise HavaError(
+            f"Profile {profile!r} holds temporary credentials (it has a session token). "
+            "Hava cannot use them because they expire; use an IAM user's long-lived "
+            "access keys, or hava_create_source with a cross-account role."
+        )
+    if any(ch.isspace() for ch in access_key + secret_key):
+        raise HavaError(
+            f"Profile {profile!r} in {path} has a key containing whitespace; "
+            "check the file for stray indented lines, spaces inside a value, or "
+            "inline comments after a value (a comment must be on its own line)."
+        )
+    return {"access_key": access_key, "secret_key": secret_key}
+
+
+def _mask(text: str, secrets: Any) -> str:
+    """Replace each secret in rendered output, also as JSON would escape it."""
+    for secret in secrets:
+        # Escaped form first: it is the longer one whenever the two differ.
+        for form in (json.dumps(secret)[1:-1], secret):
+            text = text.replace(form, "[redacted]")
+    return text
 
 
 def _source_result(response: Any, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -221,7 +303,8 @@ async def hava_create_source(
 
     Only `AWS::CrossAccountRole` sources can be created here. The role and
     external ID are identifiers, not secrets, so no access keys or secret keys
-    ever pass through the conversation. Azure, GCP and AWS access-key sources
+    ever pass through the conversation. To connect with access keys from a local
+    credentials file use `hava_create_aws_key_source`; Azure and GCP sources
     must be connected in the Hava UI.
 
     Creating a source starts an import; follow it with `hava_get_source`.
@@ -248,6 +331,59 @@ async def hava_create_source(
 
 
 @hava_tool(
+    "hava_create_aws_key_source",
+    title="Connect an AWS account via access keys",
+    read_only=False,
+    idempotent=False,
+)
+async def hava_create_aws_key_source(
+    name: Annotated[str, Field(description="Display name for the source.", min_length=1)],
+    profile: Annotated[str, Field(description="Profile name in the AWS credentials file whose access keys to use. Always ask the user which profile; never guess.", min_length=1)],
+    credentials_file: Annotated[str, Field(default="~/.aws/credentials", description="Path of the AWS shared credentials file the keys are read from.")] = "~/.aws/credentials",
+    project_id: Annotated[str | None, Field(default=None, description="Project UUID to add the source to. Defaults to the Default project.")] = None,
+    response_format: Annotated[ResponseFormat, Field(default=ResponseFormat.MARKDOWN, description="'markdown' or 'json'.")] = ResponseFormat.MARKDOWN,
+) -> str:
+    """Connect an AWS account to Hava using an IAM user's access keys.
+
+    Prefer `hava_create_source` (cross-account role) when possible. Use this
+    when the user wants access keys. The key pair is read by this server from a
+    local AWS credentials file and sent to Hava; it is never a tool argument and
+    never appears in the output. Ask the user which profile to use and
+    recommend a dedicated read-only IAM user. Never ask the user to paste keys
+    into the chat, and never open or print the credentials file yourself.
+
+    Temporary credentials (session tokens) and SSO, assume-role or
+    credential_process profiles cannot be used: they have no static keys.
+
+    Creating a source starts an import; follow it with `hava_get_source`.
+
+    Args:
+        name: Display name.
+        profile: Profile in the credentials file.
+        credentials_file: Credentials file path, default ~/.aws/credentials.
+        project_id: Optional project UUID.
+        response_format: 'markdown' (default) or 'json'.
+
+    Returns:
+        str: The new source, without credentials.
+    """
+    keys = _read_aws_keys(credentials_file, profile)
+    body: dict[str, Any] = {
+        "name": name, "type": "AWS::Keys", **_credential_body("AWS::Keys", keys, require_all=True),
+    }
+    if project_id:
+        body["project_id"] = project_id
+    response = await client().request("POST", "/sources", json=body, redact=list(keys.values()))
+    source = _source_result(response, {"display_name": name, "type": "AWS::Keys"})
+    # Hava reports the access key ID as the source's info; never hand it back.
+    # Masking the rendered text also covers keys nested in a dict or list.
+    return _mask(
+        as_output({"source": source}, render_source_detail(source), response_format),
+        keys.values(),
+    )
+
+
+@hava_tool(
     "hava_update_source_credentials",
     title="Rotate a cloud source's credentials",
     read_only=False,
@@ -269,9 +405,8 @@ async def hava_update_source_credentials(
 ) -> str:
     """Replace a source's cloud credentials (and optionally its name).
 
-    Only the fields you pass are changed. The same SECURITY caveat as
-    `hava_create_source` applies: secrets passed here enter the conversation
-    transcript. For a rename only, use `hava_rename_source`.
+    Only the fields you pass are changed. SECURITY: secrets passed here enter
+    the conversation transcript. For a rename only, use `hava_rename_source`.
 
     Args:
         source_id: The source UUID.

@@ -10,6 +10,7 @@ import pytest
 import respx
 
 from hava_mcp import auth, client as client_module
+from hava_mcp.errors import HavaError
 from hava_mcp.tools import collaboration, custom_diagrams, org, reports, resources, sources
 
 BASE_URL = "https://api.hava.test"
@@ -488,3 +489,232 @@ async def test_create_api_token_shows_the_secret_once(token_client):
     text = await org.hava_create_api_token(name="CI")
     assert json.loads(route.calls.last.request.content) == {"name": "CI"}
     assert "s3cr3t" in text and "only time" in text
+
+
+# --------------------------------------------------------------------------- #
+# reading a key pair from an AWS credentials file
+# --------------------------------------------------------------------------- #
+
+FAKE_ID = "test-access-id"
+FAKE_SECRET = "test/secret+value%x"
+
+
+def write_credentials(path, text: str):
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_read_aws_keys_picks_the_named_profile(tmp_path):
+    path = write_credentials(
+        tmp_path / "credentials",
+        "[other]\naws_access_key_id = other-id\naws_secret_access_key = other-secret\n"
+        f"[hava]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {FAKE_SECRET}\n",
+    )
+    assert sources._read_aws_keys(path, "hava") == {
+        "access_key": FAKE_ID, "secret_key": FAKE_SECRET,
+    }
+
+
+def test_read_aws_keys_expands_the_home_directory(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    write_credentials(
+        tmp_path / "creds",
+        f"[hava]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {FAKE_SECRET}\n",
+    )
+    assert sources._read_aws_keys("~/creds", "hava")["access_key"] == FAKE_ID
+
+
+def test_read_aws_keys_accepts_a_bom_and_keeps_special_characters(tmp_path):
+    path = tmp_path / "credentials"
+    path.write_bytes(
+        b"\xef\xbb\xbf[hava]\naws_access_key_id=" + FAKE_ID.encode()
+        + b"\naws_secret_access_key=" + FAKE_SECRET.encode() + b"\n"
+    )
+    assert sources._read_aws_keys(str(path), "hava")["secret_key"] == FAKE_SECRET
+
+
+LEAKY = "LEAKYLINE-do-not-show"
+
+
+@pytest.mark.parametrize(
+    "content, fragment",
+    [
+        (None, "not found"),
+        ("__dir__", "not a file"),
+        ("__big__", "too large"),
+        ("__binary__", "UTF-8"),
+        (f"[hava]\n{LEAKY}\n", "could not be parsed"),
+        (f"[hava]\naws_access_key_id = {FAKE_ID}\n[hava]\naws_secret_access_key = {LEAKY}\n", "could not be parsed"),
+        (f"[other]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY}\n", "no profile"),
+        (f"[hava]\naws_secret_access_key = {LEAKY}\n", "static access keys"),
+        (f"[hava]\naws_access_key_id = {FAKE_ID}\n", "static access keys"),
+        (f"[hava]\naws_access_key_id = \naws_secret_access_key = {LEAKY}\n", "static access keys"),
+        (f"[hava]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY}\naws_session_token = SESSIONTOKENVALUE\n", "temporary"),
+        (f"[hava]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY}\n   continued\n", "whitespace"),
+        (f"[hava]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY} # note\n", "inline comments"),
+        (f"[default]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY}\n[hava]\nregion = x\n", "static access keys"),
+        (f"[DEFAULT]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {LEAKY}\n[hava]\nregion = x\n", "static access keys"),
+    ],
+)
+def test_read_aws_keys_errors_never_expose_file_content(tmp_path, content, fragment):
+    path = tmp_path / "credentials"
+    if content is None:
+        pass
+    elif content == "__dir__":
+        path.mkdir()
+    elif content == "__big__":
+        path.write_text("#" * (64 * 1024 + 1))
+    elif content == "__binary__":
+        path.write_bytes(b"[hava]\n\xff\xfe\x00bad\n")
+    else:
+        path.write_text(content)
+    with pytest.raises(HavaError) as info:
+        sources._read_aws_keys(str(path), "hava")
+    message = str(info.value)
+    assert fragment in message
+    for secret in (LEAKY, FAKE_ID, "SESSIONTOKENVALUE"):
+        assert secret not in message
+    # Neither link may hold configparser's or the codec's exception: both quote file content.
+    assert info.value.__cause__ is None
+    assert info.value.__context__ is None
+
+
+def test_read_aws_keys_reads_a_profile_named_default(tmp_path):
+    path = write_credentials(
+        tmp_path / "credentials",
+        f"[default]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {FAKE_SECRET}\n"
+        "[other]\naws_access_key_id = other-id\naws_secret_access_key = other-secret\n",
+    )
+    assert sources._read_aws_keys(path, "default") == {
+        "access_key": FAKE_ID, "secret_key": FAKE_SECRET,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# hava_create_aws_key_source
+# --------------------------------------------------------------------------- #
+
+KEY_PROFILE = "hava-ro"
+
+
+@pytest.fixture
+def key_file(tmp_path):
+    path = tmp_path / "credentials"
+    path.write_text(
+        f"[default]\naws_access_key_id = other-id\naws_secret_access_key = other-secret\n"
+        f"[{KEY_PROFILE}]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {FAKE_SECRET}\n"
+    )
+    return str(path)
+
+
+def _echoing_source(**extra):
+    """A Hava answer that, worst case, shows the access key ID as info and name."""
+    return httpx.Response(
+        200, json={"id": SOURCE, "name": FAKE_ID, "info": FAKE_ID, "type": "AWS::Keys", **extra}
+    )
+
+
+@respx.mock
+async def test_create_aws_key_source_posts_the_keys_from_the_file(hava_client, key_file):
+    route = respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source())
+    await sources.hava_create_aws_key_source(name="Prod", profile=KEY_PROFILE, credentials_file=key_file)
+    assert json.loads(route.calls.last.request.content) == {
+        "name": "Prod", "type": "AWS::Keys", "access_key": FAKE_ID, "secret_key": FAKE_SECRET,
+    }
+
+
+@respx.mock
+async def test_create_aws_key_source_sends_the_project_id(hava_client, key_file):
+    route = respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source())
+    await sources.hava_create_aws_key_source(
+        name="Prod", profile=KEY_PROFILE, credentials_file=key_file, project_id="p1"
+    )
+    assert json.loads(route.calls.last.request.content)["project_id"] == "p1"
+
+
+@respx.mock
+@pytest.mark.parametrize("response_format", ["markdown", "json"])
+async def test_create_aws_key_source_output_contains_no_key(hava_client, key_file, response_format):
+    respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source())
+    text = await sources.hava_create_aws_key_source(
+        name="Prod", profile=KEY_PROFILE, credentials_file=key_file, response_format=response_format
+    )
+    assert FAKE_ID not in text and FAKE_SECRET not in text
+    assert SOURCE in text
+
+
+@respx.mock
+@pytest.mark.parametrize("response_format", ["markdown", "json"])
+@pytest.mark.parametrize(
+    "info",
+    [
+        {"access_key": FAKE_ID, "nested": {"secret_key": FAKE_SECRET}},
+        [FAKE_ID, {"secret_key": FAKE_SECRET}],
+    ],
+    ids=["dict", "list"],
+)
+async def test_create_aws_key_source_masks_keys_nested_in_the_answer(hava_client, key_file, response_format, info):
+    respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source(info=info))
+    text = await sources.hava_create_aws_key_source(
+        name="Prod", profile=KEY_PROFILE, credentials_file=key_file, response_format=response_format
+    )
+    assert FAKE_ID not in text and FAKE_SECRET not in text
+    assert "[redacted]" in text and SOURCE in text
+    if response_format == "json":
+        assert json.loads(text)["source"]["source_id"] == SOURCE
+
+
+@respx.mock
+async def test_create_aws_key_source_masks_a_key_that_json_output_escapes(hava_client, tmp_path):
+    odd_secret = 'odd"secret' + chr(92) + "value" + chr(92)
+    path = tmp_path / "credentials"
+    path.write_text(f"[{KEY_PROFILE}]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {odd_secret}\n")
+    respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source(info=odd_secret))
+    text = await sources.hava_create_aws_key_source(
+        name="Prod", profile=KEY_PROFILE, credentials_file=str(path), response_format="json"
+    )
+    assert json.loads(text)["source"]["info"] == "[redacted]"
+    assert "secret" not in text
+
+
+@respx.mock
+async def test_create_aws_key_source_default_file_is_the_home_credentials(hava_client, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".aws").mkdir()
+    (tmp_path / ".aws" / "credentials").write_text(
+        f"[{KEY_PROFILE}]\naws_access_key_id = {FAKE_ID}\naws_secret_access_key = {FAKE_SECRET}\n"
+    )
+    route = respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source())
+    await sources.hava_create_aws_key_source(name="Prod", profile=KEY_PROFILE)
+    assert json.loads(route.calls.last.request.content)["access_key"] == FAKE_ID
+
+
+@respx.mock
+async def test_create_aws_key_source_error_body_leaks_no_key(hava_client, key_file):
+    respx.post(f"{BASE_URL}/sources").mock(
+        return_value=httpx.Response(
+            422, json={"errors": [{"detail": f"rejected {FAKE_ID} / {FAKE_SECRET}", "path": "access_key"}]}
+        )
+    )
+    text = await sources.hava_create_aws_key_source(name="Prod", profile=KEY_PROFILE, credentials_file=key_file)
+    assert text.startswith("Error:")
+    assert FAKE_ID not in text and FAKE_SECRET not in text
+
+
+@respx.mock
+async def test_create_aws_key_source_bad_file_makes_no_request(hava_client, tmp_path):
+    route = respx.post(f"{BASE_URL}/sources").mock(return_value=_echoing_source())
+    text = await sources.hava_create_aws_key_source(
+        name="Prod", profile=KEY_PROFILE, credentials_file=str(tmp_path / "missing")
+    )
+    assert text.startswith("Error:") and "not found" in text
+    assert not route.called
+
+
+async def test_create_aws_key_source_schema_has_no_secret_parameters():
+    from hava_mcp.server import mcp
+    tool = next(t for t in await mcp.list_tools() if t.name == "hava_create_aws_key_source")
+    assert set(tool.inputSchema["properties"]) == {
+        "name", "profile", "credentials_file", "project_id", "response_format",
+    }
+    assert set(tool.inputSchema["required"]) == {"name", "profile"}

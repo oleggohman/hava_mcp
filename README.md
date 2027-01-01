@@ -125,7 +125,7 @@ workspace from **Plugins → Personal → Publish**.
 
 ## Tools
 
-47 tools covering every endpoint in the Hava API worth exposing. `[W]` changes
+48 tools covering every endpoint in the Hava API worth exposing. `[W]` changes
 something in Hava; `[!]` is destructive and requires `confirm=true`.
 
 | area | tools |
@@ -138,7 +138,7 @@ something in Hava; `[!]` is destructive and requires `confirm=true`.
 | Notes | `hava_list_diagram_notes`, `hava_create_diagram_note` `[W]`, `hava_delete_diagram_note` `[!]` |
 | Shares | `hava_list_diagram_shares`, `hava_get_diagram_share`, `hava_create_diagram_share` `[W]`, `hava_update_diagram_share` `[W]` |
 | Reports | `hava_list_reports`, `hava_get_report`, `hava_export_report` `[W]` |
-| Sources | `hava_list_sources`, `hava_get_source`, `hava_sync_source` `[W]`, `hava_create_source` `[W]`, `hava_update_source_credentials` `[W]`, `hava_rename_source` `[W]`, `hava_delete_source` `[!]` |
+| Sources | `hava_list_sources`, `hava_get_source`, `hava_sync_source` `[W]`, `hava_create_source` `[W]`, `hava_create_aws_key_source` `[W]`, `hava_update_source_credentials` `[W]`, `hava_rename_source` `[W]`, `hava_delete_source` `[!]` |
 | Teams | `hava_list_teams`, `hava_get_team`, `hava_create_team` `[W]`, `hava_update_team` `[W]`, `hava_delete_team` `[!]`, `hava_add_team_member` `[W]`, `hava_invite_team_member` `[W]`, `hava_remove_team_member` `[!]` |
 | Projects | `hava_list_projects`, `hava_get_project`, `hava_create_project` `[W]`, `hava_update_project` `[W]`, `hava_delete_project` `[!]`, `hava_add_project_member` `[W]`, `hava_remove_project_member` `[!]` |
 | API tokens | `hava_list_api_tokens`, `hava_create_api_token` `[W]`, `hava_delete_api_token` `[!]` |
@@ -164,8 +164,25 @@ automatically; pass `account_id` only to target a different account.
 
 ### Tools that handle secrets
 
-`hava_create_source` only connects AWS accounts through a cross-account role,
-which carries no secret. `hava_update_source_credentials` and
+`hava_create_source` connects AWS accounts through a cross-account role, which
+carries no secret, and is the recommended method. `hava_create_aws_key_source`
+connects one with an IAM user's access keys instead: the server reads the chosen
+profile's key pair from a local AWS credentials file (default
+`~/.aws/credentials`), sends it to the configured Hava endpoint, and never
+takes the keys as tool arguments or shows them in its output. Use a dedicated
+read-only IAM user; temporary, SSO and assume-role profiles are not supported.
+Hava itself reports the access key ID as a source's `info`, so
+`hava_get_source` and `hava_list_sources` may show it later (never the secret).
+
+Example credentials file (placeholders only; keep it `chmod 600`):
+
+```ini
+[hava-readonly]
+aws_access_key_id = <ACCESS_KEY_ID>
+aws_secret_access_key = <SECRET_ACCESS_KEY>
+```
+
+`hava_update_source_credentials` and
 `hava_create_api_token` pass long-lived credentials (AWS keys, Azure client
 secrets, GCP service-account JSON, a new API token) through the conversation,
 so they land in the transcript. Secrets are never echoed back by the source
@@ -259,9 +276,9 @@ Filenames carry the version from `pyproject.toml`, so releases do not overwrite
 each other:
 
 ```
-cloudzone-hava-0.4.1.zip               # Claude organization -> Plugins & skills
-hava-mcp-0.4.1.mcpb                    # Claude Desktop, double-click to install
-cloudzone-hava-mcp-codex-v0.4.1.zip    # Codex: unzip, then ./install.sh
+cloudzone-hava-0.5.0.zip               # Claude organization -> Plugins & skills
+hava-mcp-0.5.0.mcpb                    # Claude Desktop, double-click to install
+cloudzone-hava-mcp-codex-v0.5.0.zip    # Codex: unzip, then ./install.sh
 ```
 
 To cut a new version, bump `version` in `pyproject.toml` *and* `__version__` in
@@ -270,7 +287,7 @@ reference, probes the server for its live tool list, writes that into the
 `.mcpb` manifest, stamps the version into both manifests, validates both, and
 packs them.
 
-Version 0.4.1 pins MCP SDK 1.30.0 (1.x line; 0.3.9 introduced the 1.x pin) for
+Since 0.4.1 the server pins MCP SDK 1.30.0 (1.x line; 0.3.9 introduced the 1.x pin) for
 Claude Desktop compatibility. Its legacy
 handshake remains valid even when Claude sends `server/discover` first and
 falls back to `initialize` after a startup timeout. This avoids the
@@ -296,7 +313,7 @@ smoke-tests the packed zip the way Codex starts it, `sh <root>/server/launch.sh`
 ## Development
 
 ```bash
-.venv/bin/python -m pytest    # 133 offline tests against a mocked Hava API
+.venv/bin/python -m pytest    # 176 offline tests against a mocked Hava API
 ```
 
 The test suite never touches the network: `respx` mocks the API, and

@@ -1,5 +1,12 @@
 # cloudzone-hava build notes
 
+## 0.5.0 - access-key onboarding
+
+Adds `hava_create_aws_key_source`: connects a new AWS account with access keys
+read from a local AWS credentials file (default `~/.aws/credentials`, profile
+required), never as tool arguments. 48 tools in total; read-only mode still
+leaves 19. Skill is now version 4.
+
 ## 0.4.1 - a Codex package
 
 Adds a third artifact, `cloudzone-hava-mcp-codex-v<version>.zip`, built by
