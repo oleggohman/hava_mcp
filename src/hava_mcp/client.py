@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -43,18 +43,38 @@ def _clean(params: Mapping[str, Any] | None) -> dict[str, Any] | None:
     return cleaned or None
 
 
-def _error_details(response: httpx.Response) -> str:
-    """Render a Hava error body (a list of ``{code,title,detail,path}``)."""
+_BODY_OMITTED = "response body omitted"
+
+
+def _redact(text: str, redact: Sequence[str]) -> str:
+    """Replace every non-empty secret in ``redact`` with a placeholder."""
+    for secret in redact:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    return text
+
+
+def _error_details(response: httpx.Response, redact: Sequence[str] = ()) -> str:
+    """Render a Hava error body (a list of ``{code,title,detail,path}``).
+
+    Secrets in ``redact`` are replaced before the length limit is applied, so a
+    value cut by the limit cannot leave a readable prefix behind. A body that is
+    not JSON is left out completely when there are secrets to protect: it could
+    echo one in any encoding (URL, HTML entity, base64), which cannot be matched.
+    """
     try:
         payload = response.json()
     except ValueError:
-        return (response.text or "").strip()[:500]
+        text = (response.text or "").strip()
+        if text and any(redact):
+            return _BODY_OMITTED
+        return text[:500]
     if isinstance(payload, dict):
         payload = payload.get("errors", payload)
     if isinstance(payload, dict):
         payload = [payload]
     if not isinstance(payload, list):
-        return str(payload)[:500]
+        return _redact(str(payload), redact)[:500]
     parts: list[str] = []
     for item in payload:
         if not isinstance(item, dict):
@@ -63,12 +83,14 @@ def _error_details(response: httpx.Response) -> str:
         detail = item.get("detail") or item.get("title") or item.get("code") or ""
         path = item.get("path")
         parts.append(f"{path}: {detail}" if path else str(detail))
-    return "; ".join(p for p in parts if p)[:500]
+    return _redact("; ".join(p for p in parts if p), redact)[:500]
 
 
-def _describe_error(response: httpx.Response, method: str, path: str) -> str:
+def _describe_error(
+    response: httpx.Response, method: str, path: str, redact: Sequence[str] = ()
+) -> str:
     status = response.status_code
-    details = _error_details(response)
+    details = _error_details(response, redact)
     suffix = f" Details: {details}" if details else ""
     where = f"{method.upper()} {path}"
     if status == 401:
@@ -160,8 +182,14 @@ class HavaClient:
         *,
         params: Mapping[str, Any] | None = None,
         json: Any | None = None,
+        redact: Sequence[str] = (),
     ) -> httpx.Response:
-        """Perform an authenticated request, raising ``HavaError`` on failure."""
+        """Perform an authenticated request, raising ``HavaError`` on failure.
+
+        Values in ``redact`` (secrets sent in the request) are masked if Hava
+        echoes them back in a JSON error body; a non-JSON error body is then
+        omitted from the message.
+        """
         client = await self._http()
         try:
             response = await client.request(
@@ -182,7 +210,7 @@ class HavaClient:
                 f"({method.upper()} {path}): {exc}"
             ) from exc
         if response.status_code >= 400:
-            raise HavaError(_describe_error(response, method, path))
+            raise HavaError(_describe_error(response, method, path, redact))
         return response
 
     async def get_json(self, path: str, **kwargs: Any) -> Any:

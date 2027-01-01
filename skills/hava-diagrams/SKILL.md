@@ -1,6 +1,6 @@
 ---
 name: hava-diagrams
-version: 3
+version: 4
 description: Find, inspect, export and manage Hava.io cloud architecture diagrams for AWS, Azure, GCP and Kubernetes accounts. Use whenever someone asks for a cloud architecture diagram, a network/VPC topology picture, a security-group view, an inventory of cloud resources, an "architecture doc" or a Visio/PNG/PDF export of infrastructure — and also when they ask what changed in an environment over time, want to share or embed a diagram, want to refresh diagrams after a deploy, or need to manage Hava teams, projects, members or API tokens. Do NOT use for drawing diagrams by hand (use a diagramming tool) or for live cloud API queries (use the cloud provider's own CLI).
 ---
 
@@ -10,7 +10,7 @@ Hava continuously imports connected cloud accounts and generates architecture
 diagrams from the real configuration. Nothing here changes cloud
 infrastructure, but several tools do change things inside Hava.
 
-Full parameter lists for all 47 tools: `references/tools.md`.
+Full parameter lists for all 48 tools: `references/tools.md`.
 
 ## The one thing to understand first
 
@@ -47,7 +47,8 @@ diagram → pick a view → export. Every listing already returns each view's
 | "make a diagram of just these VPCs" | `hava_create_diagram` with a query |
 | "who has access?" | `hava_list_teams`, `hava_list_projects` |
 | "audit our API tokens" | `hava_list_api_tokens` |
-| "connect our AWS account" | `hava_create_source` (cross-account role only) |
+| "connect our AWS account" | `hava_create_source` (cross-account role, preferred) |
+| "connect an AWS account with access keys" | `hava_create_aws_key_source` (keys read from the local credentials file) |
 | "rotate a source's credentials" | `hava_update_source_credentials` |
 | "create an API token" | `hava_create_api_token` |
 | auth trouble | `hava_auth_status` |
@@ -140,8 +141,11 @@ destructive:
 
 ## Tools that handle secrets
 
-`hava_create_source` connects AWS accounts by cross-account role only (no
-secret); Azure, GCP and AWS-key sources must be added in the Hava UI.
+`hava_create_source` connects AWS accounts by cross-account role (no secret) and
+is preferred. `hava_create_aws_key_source` connects one with access keys from an
+existing profile in the user's AWS credentials file: ask which profile to use,
+suggest a dedicated read-only IAM user, and never ask for, open or print the
+keys. Azure and GCP sources must be added in the Hava UI.
 `hava_update_source_credentials` and `hava_create_api_token` put cloud
 credentials or a new API token into the conversation transcript. Warn the user
 first and never repeat a secret back.

@@ -8,7 +8,7 @@ topology, security and container views from the real configuration.
 With this plugin Claude can list and search your diagrams, inspect the
 resources and dated version history of any of them, and export any view to
 PNG, PDF, editable Visio (VSDX), CSV or JSON — saving the file locally when you
-ask for one. It exposes 47 tools covering the whole useful Hava API — diagrams, resources,
+ask for one. It exposes 48 tools covering the whole useful Hava API — diagrams, resources,
 version history, exports, notes, embeddable shares, source re-imports, and
 administration of teams, projects and API tokens. It bundles a `hava-diagrams`
 skill that teaches Claude which tool to reach for, which export formats work
@@ -17,9 +17,13 @@ operations need confirmation first.
 
 Destructive tools require an explicit `confirm=true`. Setting
 `HAVA_MCP_READ_ONLY=1` removes every mutating tool from the list entirely,
-leaving 19 read-only tools. Connecting cloud credentials and minting API
-tokens are deliberately not exposed, because both would route secrets through
-a conversation.
+leaving 19 read-only tools. Two tools put secrets into the conversation
+transcript: `hava_update_source_credentials` takes new cloud credentials as
+arguments, and `hava_create_api_token` returns the new token in its output.
+`hava_create_aws_key_source` connects an AWS account with access keys without
+that: it reads the chosen profile's key pair from a local AWS credentials file
+(default `~/.aws/credentials`) and never takes the keys as arguments or prints
+them.
 
 ## Where it runs
 
@@ -79,8 +83,13 @@ What this plugin sends, and where:
 
 - **To Hava's API** (`https://api.hava.io`, or your own host if `HAVA_ENDPOINT`
   is set): your API token on every request, plus the diagram, view, revision
-  and job IDs and any search query you ask about. No other data leaves your
-  machine, and nothing is sent to CloudZone.
+  and job IDs and any search query you ask about. Tools that create or change
+  things also send what you pass to them: names, note text, team, member and
+  project details, and any cloud credentials given to
+  `hava_update_source_credentials`. When you connect an AWS account with
+  `hava_create_aws_key_source`, the chosen profile's access key pair is read
+  from your local AWS credentials file and sent to Hava too. Nothing is sent to
+  CloudZone.
 - **From Hava to you**: diagram metadata, cloud resource details (names, types,
   regions, provider IDs, estimated monthly prices, tags) and export artifacts.
   Exports are served from Hava's CDN over short-lived signed URLs; the server

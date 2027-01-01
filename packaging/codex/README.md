@@ -8,7 +8,7 @@ security and container views from the real configuration.
 
 The plugin bundles three things:
 
-- a local **MCP server** with 47 tools over the Hava API: list and search
+- a local **MCP server** with 48 tools over the Hava API: list and search
   diagrams, query the underlying cloud resources, read dated version history,
   export any view to PNG, PDF, editable Visio (VSDX), CSV or JSON, manage notes
   and embeddable shares, trigger source re-imports, and administer teams,
@@ -86,6 +86,9 @@ Tools call `https://api.hava.io` (or your self-hosted endpoint) with your API
 token, and return diagram, resource, export and account data into the
 conversation. Exports are downloaded to the path you ask for. Hava's privacy
 policy covers the service: <https://www.hava.io/privacy>.
+`hava_create_aws_key_source` reads the chosen profile's access key pair from a
+local AWS credentials file (default `~/.aws/credentials`) and sends it to the
+configured Hava endpoint; the keys are never tool arguments or output.
 `hava_update_source_credentials` and `hava_create_api_token` deliberately put
 cloud credentials or a new token into the transcript — the skill warns before
 using them.

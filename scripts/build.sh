@@ -10,7 +10,7 @@
 # Output filenames carry the version from pyproject.toml, e.g.
 #   cloudzone-hava-0.3.0.zip
 #   hava-mcp-0.3.0.mcpb
-#   cloudzone-hava-mcp-codex-v0.4.1.zip
+#   cloudzone-hava-mcp-codex-v0.5.0.zip
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

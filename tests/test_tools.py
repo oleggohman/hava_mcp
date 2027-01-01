@@ -84,7 +84,7 @@ EXPECTED_TOOLS = {
     # sources
     "hava_list_sources", "hava_get_source", "hava_sync_source",
     "hava_rename_source", "hava_delete_source", "hava_create_source",
-    "hava_update_source_credentials",
+    "hava_update_source_credentials", "hava_create_aws_key_source",
     # org: teams
     "hava_list_teams", "hava_get_team", "hava_create_team", "hava_update_team",
     "hava_delete_team", "hava_add_team_member", "hava_invite_team_member",

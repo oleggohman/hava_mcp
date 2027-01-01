@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import base64
+from urllib.parse import quote
+
 import httpx
 import pytest
 import respx
@@ -146,3 +149,96 @@ async def test_timeouts_are_reported_as_timeouts():
 )
 def test_job_id_from_location(location, expected):
     assert job_id_from_location(location) == expected
+
+
+# --------------------------------------------------------------------------- #
+# secret redaction in error text
+# --------------------------------------------------------------------------- #
+
+SECRET = "test/secret+value"
+
+
+async def _error_text(**kwargs) -> str:
+    client = make_client()
+    try:
+        with pytest.raises(HavaError) as info:
+            await client.request("POST", "/sources", json={}, **kwargs)
+    finally:
+        await client.aclose()
+    return str(info.value)
+
+
+@respx.mock
+async def test_redact_hides_a_value_echoed_in_a_json_error_body():
+    body = {"errors": [{"detail": f"bad key {SECRET} given", "path": "secret_key"}]}
+    respx.post(f"{BASE_URL}/sources").mock(return_value=httpx.Response(422, json=body))
+    text = await _error_text(redact=[SECRET])
+    assert SECRET not in text
+    assert "[redacted]" in text
+
+
+@respx.mock
+async def test_redact_hides_a_value_echoed_in_a_plain_text_body():
+    respx.post(f"{BASE_URL}/sources").mock(
+        return_value=httpx.Response(400, text=f"invalid credentials: {SECRET}")
+    )
+    text = await _error_text(redact=[SECRET])
+    assert SECRET not in text
+    assert "invalid credentials" not in text
+    assert "response body omitted" in text
+
+
+@respx.mock
+async def test_redact_applies_before_the_length_limit():
+    """A value cut by the 500-char limit must not leak a prefix of itself."""
+    body = {"errors": [{"detail": "x" * 495 + SECRET}]}
+    respx.post(f"{BASE_URL}/sources").mock(return_value=httpx.Response(422, json=body))
+    text = await _error_text(redact=[SECRET])
+    details = text.split("Details:")[1]
+    assert SECRET[:5] not in details
+    assert details.endswith("[reda")
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "echo",
+    [
+        SECRET.replace("/", chr(92) + "/"),
+        quote(SECRET, safe=""),
+        SECRET.replace("/", "&#x2F;").replace("+", "&#43;"),
+        "".join(f"{chr(92)}u{ord(ch):04x}" for ch in SECRET),
+        base64.b64encode(SECRET.encode()).decode(),
+    ],
+    ids=["json-escaped", "url-encoded", "html-entity", "unicode-escaped", "base64"],
+)
+async def test_redact_omits_a_non_json_body_whatever_the_encoding(echo):
+    """A non-JSON body could echo a secret in any encoding, so none of it is shown."""
+    respx.post(f"{BASE_URL}/sources").mock(
+        return_value=httpx.Response(400, text=f"<html>body: {echo}</html>")
+    )
+    text = await _error_text(redact=[SECRET])
+    assert echo not in text and "body:" not in text
+    assert "response body omitted" in text
+
+
+@respx.mock
+async def test_redact_does_not_claim_a_body_when_there_is_none():
+    respx.post(f"{BASE_URL}/sources").mock(return_value=httpx.Response(400))
+    text = await _error_text(redact=[SECRET])
+    assert "omitted" not in text and "Details:" not in text
+
+
+@respx.mock
+async def test_redact_ignores_empty_values():
+    respx.post(f"{BASE_URL}/sources").mock(
+        return_value=httpx.Response(400, text="plain failure")
+    )
+    assert "plain failure" in await _error_text(redact=[""])
+
+
+@respx.mock
+async def test_error_text_is_unchanged_without_redact():
+    respx.post(f"{BASE_URL}/sources").mock(
+        return_value=httpx.Response(400, text=f"echo {SECRET}")
+    )
+    assert f"echo {SECRET}" in await _error_text()

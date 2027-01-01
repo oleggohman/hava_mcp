@@ -1,6 +1,6 @@
 # Hava MCP tools reference
 
-Generated from the bundled server (hava-mcp 0.4.1, 47 tools). Descriptions are the server's own; parameters are top-level inputs (`*` = required). `[W]` changes something in Hava, `[!]` is destructive and needs `confirm=true`.
+Generated from the bundled server (hava-mcp 0.5.0, 48 tools). Descriptions are the server's own; parameters are top-level inputs (`*` = required). `[W]` changes something in Hava, `[!]` is destructive and needs `confirm=true`.
 
 ## Contents
 
@@ -12,7 +12,7 @@ Generated from the bundled server (hava-mcp 0.4.1, 47 tools). Descriptions are t
 - **Notes**: `hava_list_diagram_notes`, `hava_create_diagram_note` `[W]`, `hava_delete_diagram_note` `[!]`
 - **Shares (public links)**: `hava_list_diagram_shares`, `hava_get_diagram_share`, `hava_create_diagram_share` `[W]`, `hava_update_diagram_share` `[W]`
 - **Reports**: `hava_list_reports`, `hava_get_report`, `hava_export_report` `[W]`
-- **Cloud sources**: `hava_list_sources`, `hava_get_source`, `hava_sync_source` `[W]`, `hava_create_source` `[W]`, `hava_update_source_credentials` `[W]`, `hava_rename_source` `[W]`, `hava_delete_source` `[!]`
+- **Cloud sources**: `hava_list_sources`, `hava_get_source`, `hava_sync_source` `[W]`, `hava_create_source` `[W]`, `hava_create_aws_key_source` `[W]`, `hava_update_source_credentials` `[W]`, `hava_rename_source` `[W]`, `hava_delete_source` `[!]`
 - **Teams and members**: `hava_list_teams`, `hava_get_team`, `hava_create_team` `[W]`, `hava_update_team` `[W]`, `hava_delete_team` `[!]`, `hava_add_team_member` `[W]`, `hava_invite_team_member` `[W]`, `hava_remove_team_member` `[!]`
 - **Projects and members**: `hava_list_projects`, `hava_get_project`, `hava_create_project` `[W]`, `hava_update_project` `[W]`, `hava_delete_project` `[!]`, `hava_add_project_member` `[W]`, `hava_remove_project_member` `[!]`
 - **API tokens**: `hava_list_api_tokens`, `hava_create_api_token` `[W]`, `hava_delete_api_token` `[!]`
@@ -320,6 +320,18 @@ Parameters:
 - `name`* (string): Display name for the source.
 - `role_arn`* (string): ARN of the IAM role Hava assumes, e.g. arn:aws:iam::123456789012:role/Hava.
 - `external_id`* (string): External ID for the role trust policy (MD5 of your Hava account ID, shown in Hava's 'Add Environment' prompt).
+- `project_id` (null|string): Project UUID to add the source to. Defaults to the Default project.
+- `response_format` (any): 'markdown' or 'json'.
+
+### `hava_create_aws_key_source` `[W]`
+
+Connect an AWS account to Hava using an IAM user's access keys.
+
+Parameters:
+
+- `name`* (string): Display name for the source.
+- `profile`* (string): Profile name in the AWS credentials file whose access keys to use. Always ask the user which profile; never guess.
+- `credentials_file` (string): Path of the AWS shared credentials file the keys are read from.
 - `project_id` (null|string): Project UUID to add the source to. Defaults to the Default project.
 - `response_format` (any): 'markdown' or 'json'.
 

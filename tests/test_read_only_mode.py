@@ -40,7 +40,7 @@ def _list_tools(read_only: bool) -> dict:
 
 def test_full_mode_exposes_the_whole_surface():
     result = _list_tools(read_only=False)
-    assert result["count"] == 47
+    assert result["count"] == 48
     assert "hava_delete_source" in result["names"]
     # Authentication is configuration now, not a tool.
     assert "hava_login" not in result["names"]
@@ -51,7 +51,7 @@ def test_read_only_mode_hides_every_mutating_tool():
     result = _list_tools(read_only=True)
     assert result["mutating"] == [], f"still mutating: {result['mutating']}"
     for name in ("hava_delete_source", "hava_delete_diagram", "hava_delete_api_token",
-                 "hava_create_diagram_share", "hava_sync_source", "hava_invite_team_member",
+                 "hava_create_diagram_share", "hava_sync_source", "hava_create_aws_key_source", "hava_invite_team_member",
                  "hava_export_diagram"):
         assert name not in result["names"], f"{name} should be hidden"
 
