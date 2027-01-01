@@ -1,6 +1,6 @@
 # Hava MCP tools reference
 
-Generated from the bundled server (hava-mcp 0.5.0, 48 tools). This file covers 27 of them; the rest are in the `hava-mcp-skill` skill. Descriptions are the server's own; parameters are top-level inputs (`*` = required). `[W]` changes something in Hava, `[!]` is destructive and needs `confirm=true`.
+Generated from the bundled server (hava-mcp 0.5.1, 48 tools). This file covers 27 of them; the rest are in the `hava-mcp-skill` skill. Descriptions are the server's own; parameters are top-level inputs (`*` = required). `[W]` changes something in Hava, `[!]` is destructive and needs `confirm=true`.
 
 ## Contents
 

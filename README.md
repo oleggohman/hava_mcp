@@ -277,9 +277,9 @@ Filenames carry the version from `pyproject.toml`, so releases do not overwrite
 each other:
 
 ```
-cloudzone-hava-0.5.0.zip               # Claude organization -> Plugins & skills
-hava-mcp-0.5.0.mcpb                    # Claude Desktop, double-click to install
-cloudzone-hava-mcp-codex-v0.5.0.zip    # Codex: unzip, then ./install.sh
+cloudzone-hava-0.5.1.zip               # Claude organization -> Plugins & skills
+hava-mcp-0.5.1.mcpb                    # Claude Desktop, double-click to install
+cloudzone-hava-mcp-codex-v0.5.1.zip    # Codex: unzip, then ./install.sh
 ```
 
 To cut a new version, bump `version` in `pyproject.toml` *and* `__version__` in
