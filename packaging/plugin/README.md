@@ -10,10 +10,16 @@ resources and dated version history of any of them, and export any view to
 PNG, PDF, editable Visio (VSDX), CSV or JSON — saving the file locally when you
 ask for one. It exposes 48 tools covering the whole useful Hava API — diagrams, resources,
 version history, exports, notes, embeddable shares, source re-imports, and
-administration of teams, projects and API tokens. It bundles a `hava-diagrams`
-skill that teaches Claude which tool to reach for, which export formats work
-with which views, how to handle Hava's asynchronous export jobs, and which
-operations need confirmation first.
+administration of teams, projects and API tokens. It bundles two skills:
+
+- **`hava-setup`**: configuring the server, connecting AWS accounts (by
+  cross-account role or access keys), and administering sources, teams,
+  projects and API tokens.
+- **`hava-mcp-skill`**: finding, analysing and exporting diagrams, including
+  which export formats work with which views and how to handle Hava's
+  asynchronous export jobs.
+
+Both say which operations need confirmation first.
 
 Destructive tools require an explicit `confirm=true`. Setting
 `HAVA_MCP_READ_ONLY=1` removes every mutating tool from the list entirely,

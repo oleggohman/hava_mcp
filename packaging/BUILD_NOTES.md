@@ -7,6 +7,20 @@ read from a local AWS credentials file (default `~/.aws/credentials`, profile
 required), never as tool arguments. 48 tools in total; read-only mode still
 leaves 19. Skill is now version 4.
 
+## Unreleased - two skills, split by purpose
+
+Bump the version before building these for users: the 0.5.0 packages are released
+without this change.
+
+`hava-setup` moved from `packaging/codex/` to `skills/` and ships in the Claude
+plugin too. It covers the MCP itself: setup on Claude Desktop, Claude Code and
+Codex (`references/codex.md`), connecting AWS accounts, and administration.
+`hava-diagrams` is renamed `hava-mcp-skill` and keeps finding, analysing and
+exporting diagrams. The generated
+`tools.md` is split the same way, and `check_skill.py` verifies that the two
+cover every tool once. The skill version now sits under `metadata:`, because
+Anthropic's skill validator rejects a top-level `version` key.
+
 ## 0.4.1 - a Codex package
 
 Adds a third artifact, `cloudzone-hava-mcp-codex-v<version>.zip`, built by
@@ -220,7 +234,7 @@ Earlier builds wrote unversioned `cloudzone-hava.zip` / `hava-mcp.mcpb`, which
 overwrote the previous release and made it impossible to tell two uploads
 apart. Those names are retired; any left in the output folder are superseded.
 
-The script regenerates `skills/hava-diagrams/references/tools.md`, probes the
+The script regenerates both skills' `references/tools.md`, probes the
 server for its live tool list and writes it into the `.mcpb` manifest (so the
 manifest can never drift from the code), stamps the version into both
 manifests, runs `mcpb validate` and `claude plugin validate --strict`, and

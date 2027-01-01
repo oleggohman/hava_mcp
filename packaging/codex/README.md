@@ -13,11 +13,12 @@ The plugin bundles three things:
   export any view to PNG, PDF, editable Visio (VSDX), CSV or JSON, manage notes
   and embeddable shares, trigger source re-imports, and administer teams,
   projects and API tokens;
-- the **`hava-diagrams`** skill, which teaches Codex which tool to reach for,
+- the **`hava-mcp-skill`** skill, which teaches Codex which tool to reach for,
   which export formats work with which views, how to wait on Hava's
   asynchronous export jobs, and what to confirm before doing;
-- the **`hava-setup`** skill, which is the onboarding workflow for the token
-  and the Python environment.
+- the **`hava-setup`** skill, which covers the token and the Python
+  environment, connecting AWS accounts (by cross-account role or access keys),
+  and administering sources, teams, projects and API tokens.
 
 Destructive tools require an explicit `confirm=true`. Create
 `~/.hava-mcp/read_only` to remove every mutating tool from the list entirely,

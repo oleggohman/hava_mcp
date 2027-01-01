@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the skill still matches the server's actual tools.
+"""Verify the skills still match the server's actual tools.
 
 Catches the ways skill docs rot as tools change: a tool that no longer exists,
 a new tool nobody documented, a parameter renamed out from under the prose, a
@@ -17,8 +17,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SKILL = ROOT / "skills/hava-diagrams/SKILL.md"
-TOOLS_MD = ROOT / "skills/hava-diagrams/references/tools.md"
+# Every skill folder ships, so every one is checked.
+SKILLS = sorted(p.parent for p in (ROOT / "skills").glob("*/SKILL.md"))
 MANIFEST = ROOT / "packaging/plugin/.claude-plugin/plugin.json"
 
 # Words in backticks that are not tools or parameters.
@@ -48,63 +48,69 @@ async def main() -> int:
     tools = await mcp.list_tools()
     live = {t.name: t for t in tools}
     params = {n: set((t.inputSchema or {}).get("properties", {})) for n, t in live.items()}
-    skill = SKILL.read_text()
-    reference = TOOLS_MD.read_text()
     problems: list[str] = []
-
-    # 1. tools.md covers exactly the live tool set
-    documented = set(re.findall(r"^### `(hava_[a-z_]+)`", reference, re.M))
-    for name in sorted(set(live) - documented):
-        problems.append(f"tools.md is missing `{name}` - re-run scripts/gen_tools_reference.py")
-    for name in sorted(documented - set(live)):
-        problems.append(f"tools.md documents `{name}`, which no longer exists")
-
-    # 2. the stated tool count matches reality
-    stated = re.search(r"(\d+)\s+tools\)", reference)
-    if stated and int(stated.group(1)) != len(live):
-        problems.append(
-            f"tools.md says {stated.group(1)} tools, server has {len(live)}"
-        )
-    if f"hava-mcp {__version__}" not in reference:
-        problems.append(f"tools.md was generated for a different version (expected {__version__})")
-
-    # 3. every tool the skill names exists
-    cited = set(re.findall(r"`(hava_[a-z_]+)`", skill))
-    for name in sorted(cited - set(live)):
-        problems.append(f"SKILL.md references `{name}`, which is not a tool")
-
-    # 4. the skill's own tool count claim
-    claimed = re.search(r"all (\d+) tools", skill)
-    if claimed and int(claimed.group(1)) != len(live):
-        problems.append(f"SKILL.md claims {claimed.group(1)} tools, server has {len(live)}")
-
-    # 5. parameters named in the skill actually exist somewhere
-    manifest, options = manifest_config()
+    _, options = manifest_config()
     all_params = {p for ps in params.values() for p in ps} | options
-    backticked = set(re.findall(r"`([a-z_]{3,})`", skill)) - cited - NOT_PARAMS
-    for token in sorted(backticked - all_params):
-        problems.append(f"SKILL.md mentions `{token}`, which is not a parameter of any tool")
-
-    # 6. every destructive tool is called out as needing confirmation
     destructive = {n for n, t in live.items() if t.annotations.destructiveHint}
-    section = skill.split("## Confirm before these", 1)
-    if len(section) < 2:
-        problems.append("SKILL.md has no 'Confirm before these' section")
-    else:
-        body = section[1].split("\n## ", 1)[0]
-        for name in sorted(destructive - set(re.findall(r"`(hava_[a-z_]+)`", body))):
-            problems.append(f"destructive tool `{name}` is not listed under 'Confirm before these'")
+    documented: list[str] = []
+    all_cited: set[str] = set()
 
-    # 7. tools that require a confirm flag must actually have one
+    for folder in SKILLS:
+        label = folder.name
+        skill = (folder / "SKILL.md").read_text()
+        reference = (folder / "references/tools.md").read_text()
+
+        # 1. each reference comes from this server version and tool count
+        documented += re.findall(r"^### `(hava_[a-z_]+)`", reference, re.M)
+        stated = re.search(r"(\d+)\s+tools\)", reference)
+        if not stated or int(stated.group(1)) != len(live):
+            problems.append(f"{label}: tools.md tool count is not {len(live)}")
+        if f"hava-mcp {__version__}" not in reference:
+            problems.append(f"{label}: tools.md was generated for a different version (expected {__version__})")
+
+        if not re.search(r'^metadata:\n  version: "\d+"$', skill, re.M):
+            problems.append(f"{label}: SKILL.md has no metadata.version")
+        for extra in sorted((folder / "references").glob("*.md")):
+            for name in sorted(set(re.findall(r"`(hava_[a-z_]+)`", extra.read_text())) - set(live)):
+                problems.append(f"{label}: {extra.name} references `{name}`, which is not a tool")
+
+        # 2. every tool and parameter the skill names exists
+        cited = set(re.findall(r"`(hava_[a-z_]+)`", skill))
+        all_cited |= cited
+        for name in sorted(cited - set(live)):
+            problems.append(f"{label}: SKILL.md references `{name}`, which is not a tool")
+        backticked = set(re.findall(r"`([a-z_]{3,})`", skill)) - cited - NOT_PARAMS
+        for token in sorted(backticked - all_params):
+            problems.append(f"{label}: SKILL.md mentions `{token}`, which is not a parameter of any tool")
+
+        # 3. destructive tools called out as needing confirmation
+        section = skill.split("## Confirm before these", 1)
+        if len(section) < 2:
+            problems.append(f"{label}: SKILL.md has no 'Confirm before these' section")
+        else:
+            confirmed = set(re.findall(r"`(hava_[a-z_]+)`", section[1].split("\n## ", 1)[0]))
+            own = set(re.findall(r"^### `(hava_[a-z_]+)`", reference, re.M))
+            for name in sorted((destructive & own) - confirmed):
+                problems.append(f"{label}: destructive tool `{name}` is not listed under 'Confirm before these'")
+
+        # 4. no references to retired auth tooling
+        for retired in ("hava_login", "hava_logout", "hava-mcp login", "keychain", "api_token file"):
+            for part, text in (("SKILL.md", skill), ("tools.md", reference)):
+                if retired in text:
+                    problems.append(f"{label}: {part} still references retired '{retired}'")
+
+    # 5. together the references cover the live tool set, each tool once
+    for name in sorted(set(live) - set(documented)):
+        problems.append(f"no tools.md covers `{name}` - re-run scripts/gen_tools_reference.py")
+    for name in sorted(set(documented) - set(live)):
+        problems.append(f"tools.md documents `{name}`, which no longer exists")
+    for name in sorted({n for n in documented if documented.count(n) > 1}):
+        problems.append(f"`{name}` is documented in both skills")
+
+    # 6. tools that require a confirm flag must actually have one
     for name in sorted(destructive):
         if "confirm" not in params[name]:
             problems.append(f"`{name}` is marked destructive but has no `confirm` parameter")
-
-    # 8. no references to retired auth tooling
-    for retired in ("hava_login", "hava_logout", "hava-mcp login", "keychain", "api_token file"):
-        for label, text in (("SKILL.md", skill), ("tools.md", reference)):
-            if retired in text:
-                problems.append(f"{label} still references retired '{retired}'")
 
     if problems:
         print(f"skill check FAILED ({len(problems)} problem(s)):", file=sys.stderr)
@@ -113,7 +119,7 @@ async def main() -> int:
         return 1
     print(
         f"    skill check OK - {len(live)} tools, {len(destructive)} destructive, "
-        f"{len(cited)} cited in SKILL.md"
+        f"{len(all_cited)} cited across {len(SKILLS)} skills"
     )
     return 0
 

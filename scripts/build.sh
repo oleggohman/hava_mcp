@@ -55,7 +55,7 @@ cp packaging/launch.mjs "$SERVER/launch.mjs"
 node --check "$SERVER/launch.mjs"
 
 # --- 2. refresh the generated tools reference ----------------------------- #
-say "Regenerating skills/hava-diagrams/references/tools.md"
+say "Regenerating the skills' references/tools.md"
 "$PY" scripts/gen_tools_reference.py
 
 # --- 3. the live tool list, for the .mcpb manifest ------------------------ #
@@ -252,8 +252,7 @@ build_codex() {
   bash -n "$dir/install.sh"
   cp packaging/BUILD_NOTES.md LICENSE "$dir/"
   cp packaging/mcpb/icon.png "$dir/assets/icon.png"
-  rsync -a --exclude '__pycache__' --exclude '.DS_Store' skills/hava-diagrams "$dir/skills/"
-  rsync -a --exclude '__pycache__' --exclude '.DS_Store' packaging/codex/skills/hava-setup "$dir/skills/"
+  rsync -a --exclude '__pycache__' --exclude '.DS_Store' skills/ "$dir/skills/"
   "$PY" - "$ROOT/packaging/codex/plugin.json" "$VERSION" "$dir/plugin.json" <<'PYEOF'
 import json, sys
 src, version, dest = sys.argv[1:4]
